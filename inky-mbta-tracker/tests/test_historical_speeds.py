@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from api.models import HistoricalVehicleSpeedsResponse
 from api.services.historical import (
+    HISTORICAL_SAMPLE_RATE,
     fetch_historical_snapshots,
     fetch_historical_vehicle_counts,
     fetch_historical_vehicle_speeds,
@@ -31,6 +32,12 @@ def _redis_for(snapshots: dict[str, bytes]) -> Any:
     redis = MagicMock()
     raw = {ts.encode(): body for ts, body in snapshots.items()}
     redis.hgetall = AsyncMock(return_value=raw)
+    redis.hlen = AsyncMock(return_value=len(raw))
+    redis.hrandfield = AsyncMock(
+        side_effect=lambda _name, count, withvalues: [
+            item for pair in list(raw.items())[:count] for item in pair
+        ]
+    )
     return redis
 
 
@@ -198,7 +205,70 @@ async def test_historical_counts_include_ferry_routes() -> None:
 
 
 @pytest.mark.anyio("asyncio")
-async def test_snapshots_sorted_by_timestamp() -> None:
+async def test_historical_counts_return_sampled_snapshots() -> None:
+    snapshots = {
+        f"{timestamp}.0": _snapshot({"v1": _feature("Red", None)})
+        for timestamp in range(100, 600, 100)
+    }
+    sample_size = max(1, int(len(snapshots) * HISTORICAL_SAMPLE_RATE))
+    sampled_items = [
+        item for pair in list(snapshots.items())[:sample_size] for item in pair
+    ]
+    redis = MagicMock()
+    redis.hlen = AsyncMock(return_value=len(snapshots))
+    redis.hrandfield = AsyncMock(return_value=sampled_items)
+    redis.hgetall = AsyncMock(
+        return_value={k.encode(): v for k, v in snapshots.items()}
+    )
+
+    result = await fetch_historical_vehicle_counts(cast(Redis, redis))
+
+    assert [snapshot.timestamp for snapshot in result.snapshots] == [
+        datetime.fromtimestamp(float(timestamp), tz=UTC).strftime(
+            "%Y-%m-%dT%H:%M:%S.000Z"
+        )
+        for timestamp, _ in list(snapshots.items())[:sample_size]
+    ]
+    redis.hrandfield.assert_awaited_once_with(
+        "historical_vehicle_data", sample_size, withvalues=True
+    )
+    redis.hgetall.assert_not_awaited()
+
+
+@pytest.mark.anyio("asyncio")
+async def test_historical_speeds_return_sampled_snapshots() -> None:
+    snapshots = {
+        f"{timestamp}.0": _snapshot({"v1": _feature("Red", 20)})
+        for timestamp in range(100, 600, 100)
+    }
+    sample_size = max(1, int(len(snapshots) * HISTORICAL_SAMPLE_RATE))
+    sampled_items = [
+        item for pair in list(snapshots.items())[:sample_size] for item in pair
+    ]
+    redis = MagicMock()
+    redis.hlen = AsyncMock(return_value=len(snapshots))
+    redis.hrandfield = AsyncMock(return_value=sampled_items)
+    redis.hgetall = AsyncMock(
+        return_value={k.encode(): v for k, v in snapshots.items()}
+    )
+
+    result = await fetch_historical_vehicle_speeds(cast(Redis, redis))
+
+    assert [snapshot.timestamp for snapshot in result.snapshots] == [
+        datetime.fromtimestamp(float(timestamp), tz=UTC).strftime(
+            "%Y-%m-%dT%H:%M:%S.000Z"
+        )
+        for timestamp, _ in list(snapshots.items())[:sample_size]
+    ]
+    redis.hrandfield.assert_awaited_once_with(
+        "historical_vehicle_data", sample_size, withvalues=True
+    )
+    redis.hgetall.assert_not_awaited()
+
+
+@pytest.mark.anyio("asyncio")
+async def test_snapshots_sorted_by_timestamp(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("api.services.historical.HISTORICAL_SAMPLE_RATE", 1.0)
     redis = _redis_for(
         {
             "300.0": _snapshot({"v1": _feature("Red", 20)}),
