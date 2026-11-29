@@ -25,10 +25,22 @@ from vehicle_counting import _classify_route, count_routes
 logger = logging.getLogger(__name__)
 tracer = trace.get_tracer(__name__)
 
+HISTORICAL_SAMPLE_RATE = 0.5
+
 
 def _format_timestamp(epoch: float) -> str:
     return datetime.fromtimestamp(epoch, tz=UTC).strftime("%Y-%m-%dT%H:%M:%S.000Z")
 
+async def sample_snapshots(hash_name: str, r_client: Redis) -> dict[bytes, bytes]:
+    h_len = await r_client.hlen(hash_name)  # type: ignore[misc]
+    if h_len <= 0:
+        return {}
+
+    sample_size = max(1, int(h_len * HISTORICAL_SAMPLE_RATE))
+    items = await r_client.hrandfield(  # type: ignore[misc]
+        hash_name, sample_size, withvalues=True
+    )
+    return dict(zip(items[::2], items[1::2], strict=True))
 
 async def fetch_earliest_historical_vehicle_timestamp(
     r_client: Redis,
@@ -127,7 +139,7 @@ async def fetch_historical_vehicle_counts(
         "api.services.fetch_historical_vehicle_counts"
     ) as span:
         add_transaction_ids_to_span(span)
-        raw = await r_client.hgetall(HISTORICAL_V_DATA)  # type: ignore[misc]
+        raw = await sample_snapshots(HISTORICAL_V_DATA, r_client)
         snapshots: list[HistoricalVehicleCountSnapshot] = []
         for ts_bytes, body_bytes in raw.items():
             vehicles: dict[str, dict] = orjson.loads(body_bytes)
@@ -188,7 +200,7 @@ async def fetch_historical_vehicle_speeds(
         "api.services.fetch_historical_vehicle_speeds"
     ) as span:
         add_transaction_ids_to_span(span)
-        raw = await r_client.hgetall(HISTORICAL_V_DATA)  # type: ignore[misc]
+        raw = await sample_snapshots(HISTORICAL_V_DATA, r_client)
         snapshots: list[HistoricalVehicleSpeedSnapshot] = []
         for ts_bytes, body_bytes in raw.items():
             vehicles: dict[str, dict] = orjson.loads(body_bytes)
