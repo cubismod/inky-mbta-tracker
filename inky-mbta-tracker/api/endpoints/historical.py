@@ -19,6 +19,7 @@ from api.services.historical import (
     fetch_historical_vehicle_speeds,
     fetch_latest_historical_vehicle_timestamp,
 )
+from consts import HOUR
 from fastapi import APIRouter, HTTPException, Query, Request, Response
 from opentelemetry import trace
 from otel_utils import add_span_attributes, add_transaction_ids_to_span, set_span_error
@@ -134,7 +135,7 @@ async def get_latest_historical_vehicle_timestamp(
     },
 )
 @limiter.limit("500/minute")
-@cache_ttl(15 * 60)
+@cache_ttl(HOUR)
 async def get_historical_vehicles(
     request: Request,
     commons: GET_DI,
@@ -206,7 +207,7 @@ async def get_historical_vehicles(
     },
 )
 @limiter.limit("70/minute")
-@cache_ttl(15 * 60)
+@cache_ttl(HOUR)
 async def get_historical_vehicle_counts(request: Request, commons: GET_DI) -> Response:
     with tracer.start_as_current_span(
         "api.historical.get_historical_vehicle_counts"
@@ -255,7 +256,7 @@ async def get_historical_vehicle_counts(request: Request, commons: GET_DI) -> Re
     },
 )
 @limiter.limit("70/minute")
-@cache_ttl(15 * 60)
+@cache_ttl(HOUR)
 async def get_historical_vehicle_speeds(request: Request, commons: GET_DI) -> Response:
     with tracer.start_as_current_span(
         "api.historical.get_historical_vehicle_speeds"

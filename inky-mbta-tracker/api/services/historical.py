@@ -31,6 +31,7 @@ HISTORICAL_SAMPLE_RATE = 0.5
 def _format_timestamp(epoch: float) -> str:
     return datetime.fromtimestamp(epoch, tz=UTC).strftime("%Y-%m-%dT%H:%M:%S.000Z")
 
+
 async def sample_snapshots(hash_name: str, r_client: Redis) -> dict[bytes, bytes]:
     h_len = await r_client.hlen(hash_name)  # type: ignore[misc]
     if h_len <= 0:
@@ -41,6 +42,7 @@ async def sample_snapshots(hash_name: str, r_client: Redis) -> dict[bytes, bytes
         hash_name, sample_size, withvalues=True
     )
     return dict(zip(items[::2], items[1::2], strict=True))
+
 
 async def fetch_earliest_historical_vehicle_timestamp(
     r_client: Redis,

@@ -217,7 +217,9 @@ async def test_historical_counts_return_sampled_snapshots() -> None:
     redis = MagicMock()
     redis.hlen = AsyncMock(return_value=len(snapshots))
     redis.hrandfield = AsyncMock(return_value=sampled_items)
-    redis.hgetall = AsyncMock(return_value={k.encode(): v for k, v in snapshots.items()})
+    redis.hgetall = AsyncMock(
+        return_value={k.encode(): v for k, v in snapshots.items()}
+    )
 
     result = await fetch_historical_vehicle_counts(cast(Redis, redis))
 
@@ -246,7 +248,9 @@ async def test_historical_speeds_return_sampled_snapshots() -> None:
     redis = MagicMock()
     redis.hlen = AsyncMock(return_value=len(snapshots))
     redis.hrandfield = AsyncMock(return_value=sampled_items)
-    redis.hgetall = AsyncMock(return_value={k.encode(): v for k, v in snapshots.items()})
+    redis.hgetall = AsyncMock(
+        return_value={k.encode(): v for k, v in snapshots.items()}
+    )
 
     result = await fetch_historical_vehicle_speeds(cast(Redis, redis))
 
