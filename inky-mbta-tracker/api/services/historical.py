@@ -25,7 +25,7 @@ from vehicle_counting import _classify_route, count_routes
 logger = logging.getLogger(__name__)
 tracer = trace.get_tracer(__name__)
 
-HISTORICAL_SAMPLE_RATE = 0.5
+HISTORICAL_SAMPLE_RATE = 0.3
 
 
 def _format_timestamp(epoch: float) -> str:
