@@ -1,4 +1,5 @@
 import logging
+import os
 from datetime import UTC, datetime
 from statistics import fmean
 from typing import Any
@@ -25,7 +26,7 @@ from vehicle_counting import _classify_route, count_routes
 logger = logging.getLogger(__name__)
 tracer = trace.get_tracer(__name__)
 
-HISTORICAL_SAMPLE_RATE = 0.3
+DEFAULT_HISTORICAL_SAMPLE_RATE = 0.3
 
 
 def _format_timestamp(epoch: float) -> str:
@@ -33,15 +34,48 @@ def _format_timestamp(epoch: float) -> str:
 
 
 async def sample_snapshots(hash_name: str, r_client: Redis) -> dict[bytes, bytes]:
-    h_len = await r_client.hlen(hash_name)  # type: ignore[misc]
-    if h_len <= 0:
+    rate_setting = os.getenv(
+        "IMT_HISTORICAL_SAMPLE_RATE", str(DEFAULT_HISTORICAL_SAMPLE_RATE)
+    )
+    try:
+        sample_rate = float(rate_setting)
+        if not 0 < sample_rate <= 1:
+            raise ValueError("Expected a sample rate greater than 0 and at most 1")
+    except ValueError as exc:
+        logger.warning(
+            "Invalid IMT_HISTORICAL_SAMPLE_RATE %r, using %s",
+            rate_setting,
+            DEFAULT_HISTORICAL_SAMPLE_RATE,
+            exc_info=exc,
+        )
+        sample_rate = DEFAULT_HISTORICAL_SAMPLE_RATE
+
+    if sample_rate == 1:
+        snapshots = await r_client.hgetall(hash_name)  # type: ignore[misc]
+        return dict(sorted(snapshots.items(), key=lambda item: float(item[0])))
+
+    # The hash includes older snapshots that may never have been added to the index.
+    fields = await r_client.hkeys(hash_name)  # type: ignore[misc]
+    if not fields:
         return {}
 
-    sample_size = max(1, int(h_len * HISTORICAL_SAMPLE_RATE))
-    items = await r_client.hrandfield(  # type: ignore[misc]
-        hash_name, sample_size, withvalues=True
-    )
-    return dict(zip(items[::2], items[1::2], strict=True))
+    sample_size = max(1, int(len(fields) * sample_rate))
+    if sample_size == 1:
+        selected_fields = [max(fields, key=float)]
+    else:
+        fields.sort(key=float)
+        last_index = len(fields) - 1
+        selected_fields = [
+            fields[round(index * last_index / (sample_size - 1))]
+            for index in range(sample_size)
+        ]
+
+    values = await r_client.hmget(hash_name, selected_fields)  # type: ignore[misc]
+    return {
+        field: value
+        for field, value in zip(selected_fields, values, strict=True)
+        if value is not None  # A snapshot may expire between the reads.
+    }
 
 
 async def fetch_earliest_historical_vehicle_timestamp(
@@ -157,7 +191,6 @@ async def fetch_historical_vehicle_counts(
                     totals_by_line=totals_by_line,
                 )
             )
-        snapshots.sort(key=lambda snapshot: snapshot.timestamp)
         add_span_attributes(
             span,
             {
@@ -212,7 +245,6 @@ async def fetch_historical_vehicle_speeds(
                     lines=_speed_stats_by_line(vehicles),
                 )
             )
-        snapshots.sort(key=lambda snapshot: snapshot.timestamp)
         add_span_attributes(
             span,
             {

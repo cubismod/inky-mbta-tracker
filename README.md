@@ -17,6 +17,7 @@ AUTH_TOKEN=<MBTA_API_TOKEN> # https://www.mbta.com/developers/v3-api
 # Application Configuration
 IMT_CONFIG=./config.json # optional to specify a different config file
 IMT_REDIS_BACKUP_TIME=21:50 # set to backup every night at this time, you are responsible for cleaning up backups
+IMT_HISTORICAL_SAMPLE_RATE=0.3 # fraction of snapshots used for historical counts and speeds
 
 # prometheus exporter configuration
 IMT_PROMETHEUS_ENABLE="true"  # disabled by default
@@ -59,6 +60,12 @@ IMT_ENABLE_SERVICE_NOTIFICATIONS=false # Enable ntfy service start/stop notifica
 
 
 ```
+
+`IMT_HISTORICAL_SAMPLE_RATE` accepts a value greater than `0` and up to `1`.
+The default is `0.3`, and invalid values fall back to that default. Samples are
+evenly spaced by chronological snapshot position. If only one snapshot is sampled,
+the API uses the latest one. Set the rate to `1` to return every retained snapshot.
+Cached responses can take up to an hour to reflect a rate change.
 
 ## Prometheus & Grafana
 

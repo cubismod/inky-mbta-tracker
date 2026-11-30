@@ -198,8 +198,8 @@ async def get_historical_vehicles(
     summary="Get historical vehicle counts by MBTA line and vehicle type",
     description=(
         "Return vehicle counts grouped by vehicle type (light rail, heavy rail, "
-        "regional rail, bus, ferry) across main line groups (RL, MT, GL, BL, OL, SL, CR, F) for "
-        "each historical snapshot, sorted by recording timestamp."
+        "regional rail, bus, ferry) across main line groups (RL, MT, GL, BL, OL, SL, "
+        "CR, F) for sampled historical snapshots, sorted by recording timestamp."
     ),
     response_model=HistoricalVehicleCountsResponse,
     responses={
@@ -247,7 +247,7 @@ async def get_historical_vehicle_counts(request: Request, commons: GET_DI) -> Re
     summary="Get historical vehicle speed statistics by MBTA line",
     description=(
         "Return average, minimum, and maximum vehicle speeds per main line group "
-        "(RL, MT, GL, BL, OL, SL, CR) for each historical snapshot, sorted by "
+        "(RL, MT, GL, BL, OL, SL, CR) for sampled historical snapshots, sorted by "
         "recording timestamp. Stopped and speedless vehicles are excluded."
     ),
     response_model=HistoricalVehicleSpeedsResponse,
