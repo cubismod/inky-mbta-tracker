@@ -50,7 +50,7 @@ dependencies = [
     "tenacity==9.2.1",
     "textdistance>=4.6.3",
     "typing-extensions==4.16.0",
-    "urllib3==2.8.0",
+    "urllib3==2.8.1",
     "uvicorn==0.56.0",
     "uvloop>=0.21.0",
     "uvloop>=0.20.0; sys_platform != 'win32'",
